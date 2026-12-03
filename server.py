@@ -480,13 +480,13 @@ def search_portal(board,payload):
                 apply=row['url']
                 if not apply.startswith('https://'): continue
                 title=row['title'][:240]; company=(row['company'] or board['name'])[:180]; loc=(row['location'] or 'Location not listed')[:180]
-                parsed_apply=urlparse(app)
+                parsed_apply=urlparse(apply)
                 indeed_key=(parse_qs(parsed_apply.query).get('jk') or parse_qs(parsed_apply.query).get('vjk') or [None])[0] if board['ats']=='indeed' else None
-                identity=board['ats']+'|'+(indeed_key or app.split('#')[0])
+                identity=board['ats']+'|'+(indeed_key or apply.split('#')[0])
                 ident=hashlib.sha1(identity.encode()).hexdigest()[:16]
                 text=row['description']; terms=['Python','JavaScript','TypeScript','React','Product','Design','SQL','AWS','Azure','Marketing','Data','Engineering']
                 tags=[t for t in terms if t.lower() in text.lower()][:5]
-                parsed=urlparse(app); supported=any(parsed.hostname==d or (parsed.hostname or '').endswith('.'+d) for d in ('greenhouse.io','lever.co','ashbyhq.com')) or board['ats'] in ('indeed','linkedin','naukri','internshala','unstop')
+                parsed=urlparse(apply); supported=any(parsed.hostname==d or (parsed.hostname or '').endswith('.'+d) for d in ('greenhouse.io','lever.co','ashbyhq.com')) or board['ats'] in ('indeed','linkedin','naukri','internshala','unstop')
                 mode=work_mode(loc); salary,salary_n=salary_details(text); posted,posted_at=posted_meta('',text)
                 results.append({'id':ident,'title':title,'company':company,'logo':(company[:1] or '?').upper(),'logoClass':'dark','location':loc,'remote':mode=='Remote','mode':mode,'salary':salary,'salaryN':salary_n,'type':employment_type(text),'posted':posted,'postedAt':posted_at,'match':0,'tags':tags,'description':text[:1300],'applyUrl':apply,'source':board['ats'].title(),'boardUrl':target,'autoApplySupported':supported})
             return results
