@@ -82,12 +82,27 @@ def record_submission(data,job_id,job_snapshot=None,confirmed_by_user=False,qwen
         if job_snapshot and not application.get('jobSnapshot'): application['jobSnapshot']=job_snapshot
     counts=submission_counts(data)
     app_state['dailySubmissions']=counts
+    app_state['submissionModeCounts']=submission_mode_counts(data)
     app_state['updatedAt']=max(int(app_state.get('updatedAt') or 0)+1,int(submitted_at*1000))
     return True
 def submission_counts(data):
     counts={}
     for item in data.get('submissions',[]):
         if item.get('day'): counts[item['day']]=counts.get(item['day'],0)+1
+    return counts
+def submission_mode_counts(data):
+    counts={'remote':0,'onSite':0,'hybrid':0,'unspecified':0}
+    jobs={str(item.get('id')):item for item in data.get('jobs',[]) if isinstance(item,dict) and item.get('id')}
+    state=data.get('appState') if isinstance(data.get('appState'),dict) else {}
+    apps={str(item.get('jobId')):item for item in state.get('applications',[]) if isinstance(item,dict) and item.get('jobId')}
+    for event in data.get('submissions',[]):
+        job_id=str(event.get('jobId',''))
+        snapshot=event.get('jobSnapshot') or (apps.get(job_id) or {}).get('jobSnapshot') or jobs.get(job_id) or {}
+        mode=str(snapshot.get('mode','')).strip().lower()
+        if mode=='remote' or snapshot.get('remote'): counts['remote']+=1
+        elif mode=='hybrid': counts['hybrid']+=1
+        elif mode in ('on-site','onsite','in office'): counts['onSite']+=1
+        else: counts['unspecified']+=1
     return counts
 def gmail_folder():
     folder=ROOT/'.jobcopilot-private'; folder.mkdir(exist_ok=True); return folder
@@ -251,6 +266,7 @@ def reconcile_confirmed_submissions(data,app_state):
         if event.get('qwenDrafts'): current['qwenDrafts']=int(event['qwenDrafts'])
     app_state['applications']=applications
     app_state['dailySubmissions']=submission_counts(data)
+    app_state['submissionModeCounts']=submission_mode_counts(data)
     return app_state
 def stored_resume():
     folder=ROOT/'.jobcopilot-private'
@@ -671,7 +687,7 @@ def normalize(board, row):
     source='SmartRecruiters' if board['ats']=='smartrecruiters' else 'Workday' if board['ats']=='workday' else board['ats'].title()
     return {'id':ident,'title':title or 'Untitled role','company':company or comp,'logo':((company or comp)[:1] or '?').upper(),'logoClass':'dark','location':loc,'country':country,'remote':remote,'mode':mode,'salary':salary,'salaryN':salary_n,'type':kind,'posted':posted,'postedAt':posted_at,'match':0,'tags':tags[:5],'description':text[:1300],'applyUrl':apply,'source':source,'boardUrl':board['url'],'autoApplySupported':board['ats'] not in ('smartrecruiters','workday')}
 def job_snapshot(job):
-    return {key:job.get(key,'') for key in ('id','title','company','location','logo','logoClass','match','source','applyUrl')}
+    return {key:job.get(key,'') for key in ('id','title','company','location','mode','remote','logo','logoClass','match','source','applyUrl')}
 def job_identity(job):
     def clean(value): return ' '.join(re.sub(r'[^a-z0-9]+',' ',str(value or '').casefold()).split())
     return (clean(job.get('title')),clean(job.get('company')),clean(job.get('location')))
@@ -981,7 +997,7 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.reject_foreign_origin(): return
         if self.path=='/api/state':
-            data=read_data(); resume=stored_resume(); return self.send_json({'boards':data['boards'],'jobs':data['jobs'],'sourceStatus':data['sourceStatus'],'appState':data.get('appState'),'resumeAvailable':bool(resume),'resumeName':resume.name if resume else ''})
+            data=read_data(); resume=stored_resume(); app_state=reconcile_confirmed_submissions(data,data.get('appState') or {}); return self.send_json({'boards':data['boards'],'jobs':data['jobs'],'sourceStatus':data['sourceStatus'],'appState':app_state,'resumeAvailable':bool(resume),'resumeName':resume.name if resume else ''})
         if self.path=='/api/ai/status':
             try:
                 tags=ollama_json('/api/tags',timeout=4).get('models',[]); names=[m.get('name','') for m in tags]
@@ -1071,7 +1087,7 @@ class Handler(SimpleHTTPRequestHandler):
             try: recorded=record_submission(data,job_id,payload.get('job'),True)
             except ValueError as e: return self.send_json({'error':str(e)},400)
             write_data(data)
-            return self.send_json({'recorded':True,'duplicate':not recorded,'dailySubmissions':submission_counts(data)})
+            return self.send_json({'recorded':True,'duplicate':not recorded,'dailySubmissions':submission_counts(data),'submissionModeCounts':submission_mode_counts(data)})
         if self.path=='/api/prepare':
             payload['autoSubmit']=False
             try: result=launch_application(payload)
@@ -1116,7 +1132,7 @@ class Handler(SimpleHTTPRequestHandler):
                 try: record_submission(data,job_id,job_snapshot(job),False,int(result.get('aiDrafts',0) or 0))
                 except ValueError as e: return self.send_json({'error':str(e)},400)
                 write_data(data)
-                result['dailySubmissions']=submission_counts(data)
+                result['dailySubmissions']=submission_counts(data); result['submissionModeCounts']=submission_mode_counts(data)
             else:
                 app_state=data.get('appState') if isinstance(data.get('appState'),dict) else {}
                 applications=app_state.get('applications') if isinstance(app_state.get('applications'),list) else []
