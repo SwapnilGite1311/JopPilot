@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local JobCopilot: search public ATS job feeds and serve the app UI."""
+"""Local JobPilot: search public ATS job feeds and serve the app UI."""
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, unquote, urlencode, quote, quote_plus, parse_qs
 from pathlib import Path
@@ -124,7 +124,7 @@ def gmail_connect_worker():
         client=json.loads(gmail_client_path().read_text(encoding='utf-8'))
         if 'installed' not in client: raise ValueError('Choose a Google OAuth client JSON created as a Desktop app.')
         flow=InstalledAppFlow.from_client_config(client,[GMAIL_SCOPE])
-        creds=flow.run_local_server(host='127.0.0.1',port=0,open_browser=True,authorization_prompt_message='Authorize read-only Gmail access in the browser opened by JobCopilot.')
+        creds=flow.run_local_server(host='127.0.0.1',port=0,open_browser=True,authorization_prompt_message='Authorize read-only Gmail access in the browser opened by JobPilot.')
         gmail_token_path().write_text(creds.to_json(),encoding='utf-8')
         from googleapiclient.discovery import build
         service=build('gmail','v1',credentials=creds,cache_discovery=False)
@@ -352,10 +352,10 @@ def identify(url):
     if host.endswith('lever.co'): return {'url':url,'ats':'lever','slug':slug,'name':slug}
     return {'url':url,'ats':'ashby','slug':slug,'name':slug}
 def get_json(url):
-    req=urllib.request.Request(url, headers={'User-Agent':'JobCopilot local job search/1.0','Accept':'application/json'})
+    req=urllib.request.Request(url, headers={'User-Agent':'JobPilot local job search/1.0','Accept':'application/json'})
     with urllib.request.urlopen(req, timeout=20) as response: return json.loads(response.read().decode('utf-8'))
 def post_json(url,payload):
-    req=urllib.request.Request(url,data=json.dumps(payload).encode('utf-8'),headers={'User-Agent':'JobCopilot local job search/1.0','Accept':'application/json','Content-Type':'application/json'})
+    req=urllib.request.Request(url,data=json.dumps(payload).encode('utf-8'),headers={'User-Agent':'JobPilot local job search/1.0','Accept':'application/json','Content-Type':'application/json'})
     with urllib.request.urlopen(req,timeout=25) as response: return json.loads(response.read().decode('utf-8'))
 def search_workday(board,payload):
     query=' '.join([*(str(x).strip() for x in payload.get('titles',[]) if str(x).strip()),*(x.strip() for x in str(payload.get('keywords','')).split(',') if x.strip()),str(payload.get('location','')).strip()])[:160]
@@ -1319,7 +1319,7 @@ def automation_scheduler():
 
 
 if __name__=='__main__':
-    print('JobCopilot local server: http://127.0.0.1:4174/app.html')
+    print('JobPilot local server: http://127.0.0.1:4174/app.html')
     server=HTTPServer(('127.0.0.1',4174),Handler)
     threading.Thread(target=automation_scheduler,name='jobcopilot-scheduler',daemon=True).start()
     threading.Thread(target=gmail_monitor_scheduler,name='gmail-monitor-scheduler',daemon=True).start()

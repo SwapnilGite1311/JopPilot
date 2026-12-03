@@ -1,4 +1,4 @@
-# JobCopilot local product
+# JobPilot local product
 
 ## Run the local workflow
 
