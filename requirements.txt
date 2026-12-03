@@ -1,0 +1,4 @@
+playwright>=1.40
+pypdf>=5.0
+google-api-python-client>=2.100
+google-auth-oauthlib>=1.2

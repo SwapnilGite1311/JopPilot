@@ -1,0 +1,5 @@
+.jobcopilot-data.json
+.jobcopilot-private/
+.jobcopilot-edge-profile/
+__pycache__/
+jobcopilot.sqlite3
